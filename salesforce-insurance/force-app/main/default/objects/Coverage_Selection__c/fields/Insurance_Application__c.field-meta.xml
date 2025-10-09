@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Insurance_Application__c</fullName>
+    <label>Insurance Application</label>
+    <type>MasterDetail</type>
+    <referenceTo>Insurance_Application__c</referenceTo>
+    <relationshipLabel>Coverage Selections</relationshipLabel>
+    <relationshipName>Coverage_Selections</relationshipName>
+    <relationshipOrder>0</relationshipOrder>
+    <reparentableMasterDetail>false</reparentableMasterDetail>
+    <description>Parent link</description>
+    <trackTrending>false</trackTrending>
+    <writeRequiresMasterRead>false</writeRequiresMasterRead>
+</CustomField>
+

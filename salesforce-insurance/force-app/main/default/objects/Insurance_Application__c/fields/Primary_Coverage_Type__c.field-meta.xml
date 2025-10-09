@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Primary_Coverage_Type__c</fullName>
+    <label>Primary Coverage Type</label>
+    <type>Picklist</type>
+    <required>false</required>
+    <description>From first row of coverage_selection</description>
+    <valueSet>
+        <restricted>true</restricted>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>Disability (Own Occupation)</fullName>
+                <default>false</default>
+                <label>Disability (Own Occupation)</label>
+            </value>
+            <value>
+                <fullName>Professional Overhead Expense</fullName>
+                <default>false</default>
+                <label>Professional Overhead Expense</label>
+            </value>
+            <value>
+                <fullName>Life Insurance</fullName>
+                <default>false</default>
+                <label>Life Insurance</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+    <trackTrending>false</trackTrending>
+    <trackHistory>true</trackHistory>
+</CustomField>
+

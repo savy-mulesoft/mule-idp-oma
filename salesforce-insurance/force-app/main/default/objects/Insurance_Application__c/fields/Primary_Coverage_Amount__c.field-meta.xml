@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Primary_Coverage_Amount__c</fullName>
+    <label>Primary Coverage Amount (CAD)</label>
+    <type>Currency</type>
+    <required>false</required>
+    <precision>18</precision>
+    <scale>2</scale>
+    <trackTrending>false</trackTrending>
+    <trackHistory>true</trackHistory>
+</CustomField>
+

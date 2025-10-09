@@ -1,0 +1,809 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:salesforce="http://www.mulesoft.org/schema/mule/salesforce"
+	xmlns:mule-soft-idp-universal-rest-smart-connector="http://www.mulesoft.org/schema/mule/mule-soft-idp-universal-rest-smart-connector"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" 
+	xmlns:os="http://www.mulesoft.org/schema/mule/os"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http" 
+	xmlns:gmail="http://www.mulesoft.org/schema/mule/gmail" 
+	xmlns="http://www.mulesoft.org/schema/mule/core" 
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" 
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" 
+	xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/gmail http://www.mulesoft.org/schema/mule/gmail/current/mule-gmail.xsd
+		http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd
+		http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+		http://www.mulesoft.org/schema/mule/salesforce http://www.mulesoft.org/schema/mule/salesforce/current/mule-salesforce.xsd
+http://www.mulesoft.org/schema/mule/mule-soft-idp-universal-rest-smart-connector http://www.mulesoft.org/schema/mule/mule-soft-idp-universal-rest-smart-connector/current/mule-mule-soft-idp-universal-rest-smart-connector.xsd">
+
+	<!-- Configuration Properties -->
+	<configuration-properties doc:name="Configuration properties" file="config/config.yaml" />
+	
+	<!-- HTTP Listener Configuration for OAuth Callback -->
+	<http:listener-config name="HTTP_Listener_config" doc:name="HTTP Listener config">
+		<http:listener-connection host="${http.listener.host}" port="${http.listener.port}" />
+	</http:listener-config>
+	
+	<!-- ObjectStore for OAuth tokens - MUST be persistent -->
+	<os:object-store name="Object_store" doc:name="Object store" persistent="true"/>
+	
+	<!-- Gmail Connector Configuration with OAuth 2.0 -->
+	<gmail:config name="Gmail_Connector_Config" doc:name="Gmail Connector Config">
+		<gmail:oauth2c-connection>
+			<gmail:default-query-params>
+				<gmail:default-query-param key="prompt" value="consent" />
+			</gmail:default-query-params>
+			<gmail:oauth-authorization-code 
+				consumerKey="${gmail.oauth.consumerKey}" 
+				consumerSecret="${gmail.oauth.consumerSecret}" 
+				resourceOwnerId="default"/>
+			<gmail:oauth-callback-config 
+				listenerConfig="HTTP_Listener_config" 
+				callbackPath="/callback" 
+				authorizePath="/authorize" 
+				externalCallbackUrl="${gmail.oauth.callbackurl}" />
+			<gmail:oauth-store-config objectStore="Object_store" />
+		</gmail:oauth2c-connection>
+	</gmail:config>
+	
+	<!-- MuleSoft IDP Connector Configuration -->
+	<mule-soft-idp-universal-rest-smart-connector:config 
+		name="IDP_Connector_Config" 
+		doc:name="MuleSoft IDP Config"
+		property_host="${idp.rt.host}" 
+		property_responseTimeout="60000" 
+		property_client-id="${idp.client.id}" 
+		property_client-secret="${idp.client.secret}" />
+	
+	<!-- Salesforce Configuration -->
+	<salesforce:sfdc-config name="Salesforce_Config" doc:name="Salesforce Config">
+		<salesforce:basic-connection 
+			username="${salesforce.auth.username}" 
+			password="${salesforce.auth.password}" 
+			securityToken="${salesforce.auth.securityToken}"/>
+	</salesforce:sfdc-config>
+	
+	<!-- HTTP Request Configuration for Slack API -->
+	<http:request-config name="Slack_Request_Config" doc:name="HTTP Request configuration">
+		<http:request-connection host="slack.com" port="443" protocol="HTTPS"/>
+	</http:request-config>
+
+	<!-- ================================================================================ -->
+	<!-- GMAIL TO IDP FLOW - PROCESSES INSURANCE APPLICATION ATTACHMENTS -->
+	<!-- ================================================================================ -->
+	
+	<flow name="gmail-attachment-to-idp-flow">
+		<!-- Listen for NEW emails only (after Jan 1, 2025) to avoid reprocessing -->
+		<gmail:on-new-email-listener doc:name="On New Email" 
+			config-ref="Gmail_Connector_Config" 
+			after="2025/01/01">
+			<scheduling-strategy>
+				<fixed-frequency frequency="10000"/>
+			</scheduling-strategy>
+		</gmail:on-new-email-listener>
+		
+		<!-- Check if email has attachments (parts[1] exists means attachment) -->
+		<choice doc:name="Has Attachments?">
+			<when expression='#[!isEmpty(payload.payload.parts) and sizeOf(payload.payload.parts) > 1]'>
+				<!-- Store email metadata in variables -->
+				<ee:transform doc:name="Save Email Variables">
+					<ee:message />
+					<ee:variables>
+						<ee:set-variable variableName="filename"><![CDATA[%dw 2.0
+output application/java
+---
+payload.payload.parts[1].filename default "document.pdf" as String]]></ee:set-variable>
+						<ee:set-variable variableName="emailId"><![CDATA[%dw 2.0
+output application/java
+---
+payload.id as String]]></ee:set-variable>
+						<ee:set-variable variableName="emailSubject"><![CDATA[%dw 2.0
+output application/java
+---
+payload.payload.headers.Subject default "No Subject" as String]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				
+				<logger level="INFO" doc:name="📧 Email with Attachment" 
+					message='#["📧 Email ID: " ++ vars.emailId ++ " | Subject: " ++ vars.emailSubject ++ " | File: " ++ vars.filename ++ " | Processing Insurance Application"]'/>
+				
+				<!-- Get the attachment data from Gmail -->
+				<gmail:gmailusersmessagesattachmentsget doc:name="Get Message Attachment" 
+					config-ref="Gmail_Connector_Config" 
+					userIdUriParam="${gmail.oauth.email}" 
+					messageIdUriParam="#[payload.id]" 
+					idUriParam="#[payload.payload.parts[1].body.attachmentId]"/>
+				
+				<logger level="INFO" doc:name="📄 Attachment Retrieved" 
+					message='#["📄 Retrieved attachment: " ++ vars.filename]'/>
+		
+		<!-- Transform to IDP multipart/form-data format -->
+		<ee:transform doc:name="Format Payload For IDP">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output multipart/form-data boundary='34b21'
+import fromBase64 from dw::core::Binaries
+---
+{
+  parts: {
+    callback: {
+      headers: {
+		"Content-Type": "text/plain"
+      },
+      content: '{"noAuthUrl": ""}'
+    },
+    file: {
+      headers: {
+        "Content-Disposition": {
+          name: "file",
+          filename: vars.filename,
+          subtype: "form-data"
+        },
+        "Content-Type": "application/octet-stream"
+      },
+      content: fromBase64(payload.data default "" replace /_/ with "/" replace /-/ with "+" replace /\./ with " ")
+    }
+  }
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		
+		<logger level="INFO" doc:name="🚀 Sending to IDP" 
+			message='#["🚀 Sending " ++ vars.filename ++ " to IDP Action: ${idp.action.id}"]'/>
+		
+		<!-- Send to IDP using the specialized connector -->
+		<mule-soft-idp-universal-rest-smart-connector:_idp_--task_--submit 
+			doc:name="Submit to IDP" 
+			config-ref="IDP_Connector_Config" 
+			org-id="${idp.organization.id}" 
+			action-id="${idp.action.id}" 
+			action-version="${idp.action.version}"/>
+		
+		<!-- Store execution ID from IDP response -->
+		<set-variable value="#[payload.id]" doc:name="Store Execution ID" variableName="executionId"/>
+		
+		<logger level="INFO" doc:name="✅ IDP Submitted" 
+			message='#["✅ IDP Task submitted! Execution ID: " ++ vars.executionId]'/>
+		
+		<!-- Poll IDP for completion -->
+		<flow-ref doc:name="Poll IDP for Result" name="poll-idp-result-flow"/>
+		
+		<!-- Mark email as processed to avoid reprocessing -->
+		<ee:transform doc:name="Prepare Label Update">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	removeLabelIds: ['INBOX', 'UNREAD']
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		
+				<gmail:gmailusersmessagesmodify doc:name="Mark as Processed" 
+					config-ref="Gmail_Connector_Config" 
+					userIdUriParam="${gmail.oauth.email}" 
+					idUriParam="#[vars.emailId]"/>
+				
+				<logger level="INFO" doc:name="🏁 Complete" 
+					message='#["🏁 Email " ++ vars.emailId ++ " processed and marked as read"]'/>
+			</when>
+			<otherwise>
+				<logger level="DEBUG" doc:name="No Attachments" 
+					message='#["ℹ️ Email " ++ payload.id ++ " has no attachments, skipping"]'/>
+			</otherwise>
+		</choice>
+	</flow>
+
+	<!-- ================================================================================ -->
+	<!-- POLL IDP FOR RESULT SUB-FLOW -->
+	<!-- ================================================================================ -->
+	
+	<sub-flow name="poll-idp-result-flow">
+		<logger level="INFO" doc:name="⏳ Start Polling" 
+			message='#["⏳ Polling IDP for result (Execution ID: " ++ vars.executionId ++ ")"]'/>
+		
+		<!-- Initialize polling flag -->
+		<set-variable value="#[false]" doc:name="Init Processing Complete" variableName="processingComplete"/>
+		
+		<!-- Poll for completion (max 30 seconds, check every 2 seconds = 15 iterations) -->
+		<foreach collection="#[1 to 15]" doc:name="Poll Every 2 Seconds">
+			<choice doc:name="Already Complete?">
+				<when expression='#[vars.processingComplete == true]'>
+					<logger level="DEBUG" doc:name="Skip" message="Processing already complete, skipping iteration"/>
+				</when>
+				<otherwise>
+					<!-- Wait 2 seconds -->
+					<set-variable value="#[java!java::lang::Thread::sleep(2000)]" doc:name="Sleep 2s" variableName="sleepResult"/>
+					
+					<!-- Get IDP result -->
+					<mule-soft-idp-universal-rest-smart-connector:_idp_--task_--getresult 
+						doc:name="Get IDP Status" 
+						config-ref="IDP_Connector_Config" 
+						action-id="${idp.action.id}" 
+						action-version="${idp.action.version}" 
+						execution-id="#[vars.executionId]" 
+						org-id="${idp.organization.id}"/>
+					
+					<!-- Store result -->
+					<set-variable value="#[payload]" doc:name="Store Result" variableName="idpResult"/>
+					
+					<!-- Check status -->
+					<choice doc:name="Check Status">
+						<when expression='#[vars.idpResult.status == "SUCCEEDED"]'>
+							<logger level="INFO" doc:name="✅ Success" 
+								message='#["✅ IDP processing completed successfully!"]'/>
+							
+							<logger level="INFO" doc:name="📊 Result Data" 
+								message='#["📊 IDP Result: " ++ write(vars.idpResult, "application/json")]'/>
+							
+							<!-- Create Salesforce records from IDP data -->
+							<flow-ref doc:name="Create Salesforce Records" name="create-salesforce-records-flow"/>
+							
+							<set-variable value="#[true]" doc:name="Mark Complete" variableName="processingComplete"/>
+						</when>
+						<when expression='#[vars.idpResult.status == "FAILED"]'>
+							<logger level="ERROR" doc:name="❌ Failed" 
+								message='#["❌ IDP processing failed: " ++ write(vars.idpResult, "application/json")]'/>
+							
+							<set-variable value="#[true]" doc:name="Mark Complete" variableName="processingComplete"/>
+						</when>
+						<otherwise>
+							<logger level="INFO" doc:name="⏳ Still Processing" 
+								message='#["⏳ Still processing... Status: " ++ vars.idpResult.status]'/>
+						</otherwise>
+					</choice>
+				</otherwise>
+			</choice>
+		</foreach>
+		
+		<!-- Final status check -->
+		<choice doc:name="Final Status?">
+			<when expression='#[vars.processingComplete == false]'>
+				<logger level="WARN" doc:name="⏰ Timeout" 
+					message='#["⏰ IDP polling timeout after 30 seconds. Check IDP dashboard for Execution ID: " ++ vars.executionId]'/>
+			</when>
+			<otherwise>
+				<logger level="INFO" doc:name="🏁 Polling Complete" 
+					message='#["🏁 IDP polling completed"]'/>
+			</otherwise>
+		</choice>
+	</sub-flow>
+
+	<!-- ================================================================================ -->
+	<!-- IDP CALLBACK FLOW - RECEIVES IDP RESULTS -->
+	<!-- ================================================================================ -->
+	
+	<flow name="idp-callback-flow">
+		<http:listener doc:name="IDP Callback Listener" 
+			config-ref="HTTP_Listener_config" 
+			path="/idp-callback"/>
+		
+		<logger level="INFO" doc:name="📥 IDP Callback Received" 
+			message='#["📥 IDP Callback received from IDP!"]'/>
+		
+		<!-- Get the IDP result using the execution details -->
+		<mule-soft-idp-universal-rest-smart-connector:_idp_--task_--getresult 
+			doc:name="Get IDP Result" 
+			config-ref="IDP_Connector_Config" 
+			action-id="#[payload.actionId]" 
+			action-version="#[payload.version]" 
+			execution-id="#[payload.executionId]" 
+			org-id="${idp.organization.id}"/>
+		
+		<logger level="INFO" doc:name="📊 IDP Result Retrieved" 
+			message='#["📊 IDP processing complete! Result retrieved."]'/>
+		
+		<!-- Store result for inspection -->
+		<ee:transform doc:name="Store IDP Result">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="idpResult"><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		
+		<logger level="INFO" doc:name="💾 Result Stored" 
+			message='#["💾 IDP Result stored in variable idpResult"]'/>
+		
+		<!-- Return success response to IDP -->
+		<set-payload value='#[{"status": "success", "message": "IDP result received and processed"}]' 
+			doc:name="Success Response" 
+			mimeType="application/json"/>
+	</flow>
+
+	<!-- ================================================================================ -->
+	<!-- REST ENDPOINT FOR DIRECT IDP PROCESSING (BACKUP TO EMAIL) -->
+	<!-- ================================================================================ -->
+	
+	<flow name="insurance-doc-rest-flow">
+		<http:listener doc:name="Process Insurance" 
+			config-ref="HTTP_Listener_config" 
+			path="/process-insurance"/>
+		
+		<logger level="INFO" doc:name="📄 REST Endpoint Triggered" 
+			message='#["📄 Insurance processing triggered via REST API - using sample data"]'/>
+		
+		<!-- Load sample IDP result -->
+		<ee:transform doc:name="Load Sample IDP Result">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+readUrl("classpath://idp-resources/oma_idp_extraction_example.json", "application/json")]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		
+		<logger level="INFO" doc:name="✅ Sample Data Loaded" 
+			message='#["✅ Loaded sample IDP extraction data"]'/>
+		
+		<!-- Extract and create Salesforce records -->
+		<flow-ref doc:name="Create Salesforce Records" name="create-salesforce-records-flow"/>
+		
+		<!-- Success Response -->
+		<set-payload value='#[{
+			"status": "success",
+			"message": "Insurance application processed successfully via REST endpoint",
+			"insuranceApplication": {
+				"id": vars.applicationId,
+				"url": "${salesforce.lightning.url}/lightning/r/Insurance_Application__c/" ++ vars.applicationId ++ "/view"
+			},
+			"account": {
+				"id": vars.accountId,
+				"name": vars.extractedData.practiceName
+			},
+			"contact": {
+				"id": vars.contactId,
+				"name": "Dr. " ++ vars.extractedData.applicantFirstName ++ " " ++ vars.extractedData.applicantLastName
+			}
+		}]' doc:name="Success Response" mimeType="application/json"/>
+	</flow>
+	
+	<!-- ================================================================================ -->
+	<!-- HEALTH CHECK FLOW -->
+	<!-- ================================================================================ -->
+	
+	<flow name="health-check-flow">
+		<http:listener doc:name="Health Check" 
+			config-ref="HTTP_Listener_config" 
+			path="/health"/>
+		
+		<set-payload value='#[{
+			"status": "UP",
+			"application": "mule-idp-oma-gmail",
+			"endpoints": {
+				"email": "Gmail listener (requires OAuth at /authorize)",
+				"upload": "POST /insurance-doc (PDF file)",
+				"test": "GET /test-salesforce"
+			},
+			"idp": "Connected",
+			"salesforce": "Connected"
+		}]' doc:name="Health Status" mimeType="application/json"/>
+	</flow>
+
+	<!-- ================================================================================ -->
+	<!-- TEST SLACK FLOW - ISOLATED SLACK TESTING -->
+	<!-- ================================================================================ -->
+	
+	<flow name="test-slack-flow">
+		<http:listener doc:name="Test Slack" 
+			config-ref="HTTP_Listener_config" 
+			path="/test-slack"/>
+		
+		<logger level="INFO" doc:name="🧪 Testing Slack" 
+			message='#["🧪 Testing Slack integration..."]'/>
+		
+		<ee:transform doc:name="Prepare Test Slack Message">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	channel: "#${slack.channel.name}",
+	text: "🧪 *Test Message from Mule*\n\n" ++
+		"This is a test message to verify Slack integration.\n" ++
+		"If you see this, Slack is working! 🎉\n\n" ++
+		"Test Account ID: 001Ka00004SvfcxIAB\n" ++
+		"Test Contact ID: 003Ka00000XJABcIAP\n" ++
+		"Test Case ID: 500Ka00000XJD3GIAX\n\n" ++
+		"<https://trailsignup-328d845a7c03a3.lightning.force.com/lightning/r/Case/500Ka00000XJD3GIAX/view|View Case in Salesforce>"
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		
+		<logger level="INFO" doc:name="📋 Payload" 
+			message='#["📋 Slack payload: " ++ write(payload, "application/json")]'/>
+		
+		<http:request method="POST" doc:name="Post to Slack" config-ref="Slack_Request_Config" path="/api/chat.postMessage">
+			<http:headers><![CDATA[#[{
+				'Authorization': 'Bearer ${slack.bot.token}',
+				'Content-Type': 'application/json'
+			}]]]></http:headers>
+		</http:request>
+		
+		<logger level="INFO" doc:name="📢 Slack Response" 
+			message='#["📢 Slack response: " ++ write(payload, "application/json")]'/>
+		
+		<set-payload value='#[{
+			"status": "success",
+			"message": "Slack test message posted",
+			"response": payload
+		}]' doc:name="Success Response" mimeType="application/json"/>
+	</flow>
+
+	<!-- ================================================================================ -->
+	<!-- TEST SALESFORCE FLOW - NO EMAIL REQUIRED -->
+	<!-- ================================================================================ -->
+	
+	<flow name="test-salesforce-flow">
+		<http:listener doc:name="Test Salesforce" 
+			config-ref="HTTP_Listener_config" 
+			path="/test-salesforce"/>
+		
+		<logger level="INFO" doc:name="🧪 Test Mode" 
+			message='#["🧪 Testing Insurance Application creation ONLY..."]'/>
+		
+		<!-- Set known Account and Contact IDs -->
+		<set-variable value="001Ka00004SvnjRIAR" variableName="accountId" doc:name="Set Account ID"/>
+		<set-variable value="003Ka00003wyo3VIAQ" variableName="contactId" doc:name="Set Contact ID"/>
+		
+		<!-- Create simple Insurance Application -->
+		<ee:transform doc:name="Build Test Insurance Application">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/java
+---
+[{
+	"type": "Insurance_Application__c",
+	Application_ID__c: "TEST-" ++ now() as String {format: "yyyyMMdd-HHmmss"},
+	Submission_Date__c: now() as Date,
+	Applicant__c: vars.contactId,
+	Application_Status__c: "New"
+}]]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		
+		<logger level="INFO" doc:name="📝 Payload" 
+			message='#["📝 Creating Insurance Application with payload: " ++ write(payload, "application/json")]'/>
+		
+		<salesforce:upsert 
+			config-ref="Salesforce_Config" 
+			objectType="Insurance_Application__c" 
+			externalIdFieldName="Application_ID__c" 
+			doc:name="Upsert Insurance Application"/>
+		
+		<logger level="INFO" doc:name="🔍 Response" 
+			message='#["🔍 Salesforce response: " ++ write(payload, "application/json")]'/>
+		
+		<set-variable value='#[payload.items[0].id]' variableName="applicationId" doc:name="Extract ID"/>
+		
+		<logger level="INFO" doc:name="✅ Result" 
+			message='#["✅ Insurance Application ID: " ++ vars.applicationId]'/>
+		
+	<!-- Return success response -->
+	<set-payload value='#[{
+		"status": "success",
+		"message": "Salesforce records created successfully",
+		"applicationUrl": "${salesforce.lightning.url}/lightning/r/Insurance_Application__c/" ++ vars.applicationId ++ "/view",
+		"applicationId": vars.applicationId,
+		"accountId": vars.accountId,
+		"contactId": vars.contactId
+	}]' doc:name="Test Success Response" mimeType="application/json"/>
+	</flow>
+	
+	<!-- ================================================================================ -->
+	<!-- SALESFORCE INTEGRATION SUB-FLOW -->
+	<!-- ================================================================================ -->
+	
+	<sub-flow name="create-salesforce-records-flow">
+		<logger level="INFO" doc:name="🏥 Start Salesforce" 
+			message='#["🏥 Creating Salesforce records from IDP data..."]'/>
+		
+		<!-- Extract and parse IDP data -->
+		<ee:transform doc:name="Extract IDP Data">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="extractedData"><![CDATA[%dw 2.0
+output application/java
+import * from dw::core::Strings
+
+// Handle insurance application JSON from IDP - actual structure
+var fields = vars.idpResult.fields default {}
+var tables = vars.idpResult.tables default {}
+
+// Helper function to get field value
+fun getFieldValue(fieldName) = 
+	fields[fieldName].value default ""
+
+// Parse full name into first and last
+var fullName = getFieldValue("full_name")
+var nameParts = fullName splitBy " "
+var firstName = if (sizeOf(nameParts) > 1) nameParts[1] else nameParts[0]
+var lastName = if (sizeOf(nameParts) > 2) (nameParts[2 to -1] joinBy " ") else (if (sizeOf(nameParts) > 1) nameParts[-1] else "")
+
+// Transform tables data to simple structure
+var coverageSelectionsTransformed = (tables.coverage_selection default []) map {
+	coverage_type: $.coverage_type.value,
+	action: $.action.value,
+	requested_coverage_amount_cad: $.requested_coverage_amount_cad.value,
+	elimination_period: $.elimination_period.value,
+	benefit_period: $.benefit_period.value
+}
+
+var practiceOverheadTransformed = (tables.practice_overhead_monthly default []) map {
+	expense_type: $.expense_type.value,
+	monthly_amount_cad: $.monthly_amount_cad.value
+}
+
+---
+{
+	// Application metadata
+	applicationId: getFieldValue("application_id"),
+	submissionDate: getFieldValue("submission_date"),
+	
+	// Applicant (doctor) info
+	applicantFirstName: firstName,
+	applicantLastName: lastName,
+	applicantFullName: fullName,
+	applicantEmail: getFieldValue("email"),
+	applicantPhone: getFieldValue("phone"),
+	applicantDob: getFieldValue("dob"),
+	applicantStreet: getFieldValue("home_address_street"),
+	applicantCity: getFieldValue("home_address_city"),
+	applicantState: getFieldValue("home_address_province"),
+	applicantPostal: getFieldValue("home_address_postal_code"),
+	applicantCountry: "Canada",
+	omaMemberId: getFieldValue("oma_member_id"),
+	medicalLicense: getFieldValue("medical_license_cpso"),
+	
+	// Practice info
+	practiceName: getFieldValue("practice_name"),
+	practicePhone: getFieldValue("practice_phone"),
+	practiceAddress: getFieldValue("practice_address"),
+	practiceCity: getFieldValue("practice_city"),
+	practiceState: getFieldValue("practice_province"),
+	practicePostal: getFieldValue("practice_postal_code"),
+	employmentType: getFieldValue("employment_type"),
+	yearsInPractice: getFieldValue("years_in_practice"),
+	
+	// Coverage selections (array)
+	coverageSelections: coverageSelectionsTransformed,
+	
+	// Practice overhead (array)
+	practiceOverhead: practiceOverheadTransformed,
+	
+	// Declarations
+	signatureDate: getFieldValue("signature_date")
+}]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		
+		<logger level="INFO" doc:name="📋 Extracted Data" 
+			message='#["📋 Applicant: Dr. " ++ vars.extractedData.applicantFirstName ++ " " ++ vars.extractedData.applicantLastName ++ " | Practice: " ++ vars.extractedData.practiceName ++ " | Application: " ++ vars.extractedData.applicationId]'/>
+		
+		<!-- Step 1: Create/Upsert Account (Medical Practice) -->
+		<ee:transform doc:name="Build Account">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/java
+// Use practice name as unique External_Id
+var externalId = "PRACTICE-" ++ (vars.extractedData.practiceName replace " " with "-")
+---
+[{
+	"type": "Account",
+	Name: vars.extractedData.practiceName,
+	Phone: vars.extractedData.practicePhone,
+	BillingStreet: vars.extractedData.practiceAddress,
+	BillingCity: vars.extractedData.practiceCity,
+	BillingState: vars.extractedData.practiceState,
+	BillingPostalCode: vars.extractedData.practicePostal,
+	BillingCountry: "Canada",
+	External_Id__c: externalId
+}]]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		
+		<salesforce:upsert 
+			config-ref="Salesforce_Config" 
+			objectType="Account" 
+			externalIdFieldName="External_Id__c" 
+			doc:name="Upsert Account (Practice)"/>
+		
+		<set-variable value='#[payload.items[0].id]' doc:name="Store Account ID" variableName="accountId"/>
+		
+		<logger level="INFO" doc:name="✅ Account Created" 
+			message='#["✅ Account created: " ++ (vars.accountId default "ERROR") ++ " (" ++ vars.extractedData.practiceName ++ ")"]'/>
+		
+		<!-- Step 2: Create/Upsert Contact (Doctor/Applicant) -->
+		<ee:transform doc:name="Build Contact">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/java
+// Use email as external ID for doctor
+var externalId = "DOCTOR-" ++ vars.extractedData.applicantEmail
+---
+[{
+	"type": "Contact",
+	FirstName: vars.extractedData.applicantFirstName,
+	LastName: vars.extractedData.applicantLastName,
+	Email: vars.extractedData.applicantEmail,
+	Phone: vars.extractedData.applicantPhone,
+	(Birthdate: vars.extractedData.applicantDob as Date {format: "yyyy-MM-dd"}) if (!isEmpty(vars.extractedData.applicantDob)),
+	MailingStreet: vars.extractedData.applicantStreet,
+	MailingCity: vars.extractedData.applicantCity,
+	MailingState: vars.extractedData.applicantState,
+	MailingPostalCode: vars.extractedData.applicantPostal,
+	MailingCountry: vars.extractedData.applicantCountry,
+	AccountId: vars.accountId,
+	External_Id__c: externalId
+}]]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		
+	<salesforce:upsert 
+		config-ref="Salesforce_Config" 
+		objectType="Contact" 
+		externalIdFieldName="External_Id__c" 
+		doc:name="Upsert Contact (Doctor)"/>
+	
+	<logger level="INFO" doc:name="🔍 Contact Upsert Response" 
+		message='#["🔍 Contact upsert payload: " ++ write(payload, "application/json")]'/>
+	
+	<set-variable value='#[payload.items[0].id]' doc:name="Store Contact ID" variableName="contactId"/>
+		
+		<logger level="INFO" doc:name="✅ Contact Created" 
+			message='#["✅ Contact created: " ++ (vars.contactId default "ERROR") ++ " (Dr. " ++ vars.extractedData.applicantFirstName ++ " " ++ vars.extractedData.applicantLastName ++ ")"]'/>
+		
+		<!-- Step 3: Create Insurance Application -->
+		<ee:transform doc:name="Build Insurance Application">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/java
+var firstCoverage = vars.extractedData.coverageSelections[0]
+---
+[{
+	"type": "Insurance_Application__c",
+	Application_ID__c: vars.extractedData.applicationId,
+	Submission_Date__c: vars.extractedData.submissionDate,
+	Applicant__c: vars.contactId,
+	Account__c: vars.accountId,
+	// Primary_Coverage_Type__c: firstCoverage.coverage_type, // Removed - picklist values need to be configured in Salesforce
+	Primary_Coverage_Amount__c: firstCoverage.requested_coverage_amount_cad,
+	Action__c: firstCoverage.action,
+	Elimination_Period__c: firstCoverage.elimination_period,
+	Benefit_Period__c: firstCoverage.benefit_period,
+	OMA_Member_ID__c: vars.extractedData.omaMemberId,
+	Medical_License_CPSO__c: vars.extractedData.medicalLicense,
+	Employment_Type__c: vars.extractedData.employmentType,
+	Years_In_Practice__c: vars.extractedData.yearsInPractice,
+	(Signature_Date__c: vars.extractedData.signatureDate as Date {format: "yyyy-MM-dd"}) if (!isEmpty(vars.extractedData.signatureDate)),
+	Application_Status__c: "New"
+}]]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		
+	<salesforce:upsert 
+		config-ref="Salesforce_Config" 
+		objectType="Insurance_Application__c" 
+		externalIdFieldName="Application_ID__c" 
+		doc:name="Upsert Insurance Application"/>
+	
+	<logger level="INFO" doc:name="🔍 App Upsert Response" 
+		message='#["🔍 Application upsert payload: " ++ write(payload, "application/json")]'/>
+	
+	<set-variable value='#[payload.items[0].id]' doc:name="Store Application ID" variableName="applicationId"/>
+		
+		<logger level="INFO" doc:name="✅ Insurance Application Created" 
+			message='#["✅ Insurance Application created: " ++ (vars.applicationId default "ERROR") ++ " - " ++ vars.extractedData.applicationId]'/>
+		
+		<!-- Step 4: Create Coverage Selection Records -->
+		<foreach doc:name="For Each Coverage" collection="#[vars.extractedData.coverageSelections]" counterVariableName="coverageCounter">
+			<ee:transform doc:name="Build Coverage Selection">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/java
+---
+[{
+	"type": "Coverage_Selection__c",
+	Insurance_Application__c: vars.applicationId,
+	Coverage_Type__c: payload.coverage_type,
+	Action__c: payload.action,
+	Requested_Coverage_Amount_CAD__c: payload.requested_coverage_amount_cad,
+	Elimination_Period__c: payload.elimination_period,
+	Benefit_Period__c: payload.benefit_period,
+	Row_Index__c: vars.coverageCounter
+}]]]></ee:set-payload>
+				</ee:message>
+			</ee:transform>
+			
+			<salesforce:create 
+				config-ref="Salesforce_Config" 
+				type="Coverage_Selection__c" 
+				doc:name="Create Coverage Selection"/>
+			
+			<logger level="INFO" doc:name="✅ Coverage Added" 
+				message='#["✅ Coverage Selection " ++ (vars.coverageCounter as String) ++ " created successfully"]'/>
+		</foreach>
+		
+		<!-- Step 5: Create Practice Overhead Records -->
+		<foreach doc:name="For Each Overhead" collection="#[vars.extractedData.practiceOverhead]" counterVariableName="overheadCounter">
+			<ee:transform doc:name="Build Practice Overhead">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/java
+---
+[{
+	"type": "Practice_Overhead__c",
+	Insurance_Application__c: vars.applicationId,
+	Expense_Type__c: payload.expense_type,
+	Monthly_Amount_CAD__c: payload.monthly_amount_cad,
+	Row_Index__c: vars.overheadCounter
+}]]]></ee:set-payload>
+				</ee:message>
+			</ee:transform>
+			
+			<salesforce:create 
+				config-ref="Salesforce_Config" 
+				type="Practice_Overhead__c" 
+				doc:name="Create Practice Overhead"/>
+			
+			<logger level="INFO" doc:name="✅ Overhead Added" 
+				message='#["✅ Practice Overhead " ++ (vars.overheadCounter as String) ++ " created successfully"]'/>
+		</foreach>
+		
+		<logger level="INFO" doc:name="🎉 Salesforce Complete" 
+			message='#["🎉 Salesforce records created successfully!"]'/>
+		
+		<logger level="INFO" doc:name="🔗 View in Salesforce" 
+			message='#["🔗 APPLICATION URL: ${salesforce.lightning.url}/lightning/r/Insurance_Application__c/" ++ (vars.applicationId default "ERROR") ++ "/view"]'/>
+		
+	<logger level="INFO" doc:name="📊 All Records" 
+		message='#["📊 Account: " ++ (vars.accountId default "ERROR") ++ " | Contact: " ++ (vars.contactId default "ERROR") ++ " | Insurance Application: " ++ (vars.applicationId default "ERROR")]'/>
+	
+	<!-- Post to Slack -->
+	<ee:transform doc:name="Prepare Slack Message">
+		<ee:message>
+			<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+import * from dw::core::Strings
+var accountId = vars.accountId
+var contactId = vars.contactId
+var applicationId = vars.applicationId
+var applicantName = "Dr. " ++ vars.extractedData.applicantFirstName ++ " " ++ vars.extractedData.applicantLastName
+var baseUrl = "${salesforce.lightning.url}/lightning/r"
+var appUrl = baseUrl ++ "/Insurance_Application__c/" ++ applicationId ++ "/view"
+var accountUrl = baseUrl ++ "/Account/" ++ accountId ++ "/view"
+var contactUrl = baseUrl ++ "/Contact/" ++ contactId ++ "/view"
+var coverageCount = sizeOf(vars.extractedData.coverageSelections)
+var overheadCount = sizeOf(vars.extractedData.practiceOverhead)
+---
+{
+	channel: "#${slack.channel.name}",
+	text: "🆕 *New Insurance Application Received*\n\n" ++
+		"*Applicant:* " ++ applicantName ++ "\n" ++
+		"*Practice:* " ++ vars.extractedData.practiceName ++ "\n" ++
+		"*Application ID:* " ++ vars.extractedData.applicationId ++ "\n" ++
+		"*Coverage Types:* " ++ (coverageCount as String) ++ " | *Overhead Items:* " ++ (overheadCount as String) ++ "\n\n" ++
+		"*📋 Salesforce Records Created:*\n" ++
+		"• <" ++ appUrl ++ "|Insurance Application>\n" ++
+		"• <" ++ contactUrl ++ "|Contact (Doctor)>\n" ++
+		"• <" ++ accountUrl ++ "|Account (Practice)>"
+}]]></ee:set-payload>
+		</ee:message>
+	</ee:transform>
+		
+	<http:request method="POST" doc:name="Post to Slack" config-ref="Slack_Request_Config" path="/api/chat.postMessage">
+		<http:headers><![CDATA[#[{
+			'Authorization': 'Bearer ${slack.bot.token}',
+			'Content-Type': 'application/json'
+		}]]]></http:headers>
+	</http:request>
+	
+	<logger level="INFO" doc:name="📢 Slack Posted" 
+		message='#["📢 Posted to Slack channel: ${slack.channel.name}"]'/>
+	</sub-flow>
+
+</mule>

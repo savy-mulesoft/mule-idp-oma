@@ -1,0 +1,64 @@
+# HTTP Listener Configuration
+http:
+  listener:
+    host: "0.0.0.0"
+    port: "8081"
+    callbackPath: "/callback"
+    authorizePath: "/authorize"
+    externalCallbackUrl: "http://localhost:8081/callback"
+
+# Gmail Configuration
+gmail:
+  oauth:
+    consumerKey: "789827139649-908baq83tjucemv1ekp9alctql13u73h.apps.googleusercontent.com"
+    consumerSecret: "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"
+    callbackurl: "http://localhost:8081/callback"
+    email: "demo.service.mule@gmail.com"
+  email:
+    query: "has:attachment subject:(insurance OR application OR OMA) is:unread"
+
+# MuleSoft Organization and IDP Configuration
+mulesoft:
+  organization:
+    id: "e5c02810-ef86-427e-8e6b-f3d3abe55974"
+
+idp:
+  oauth:
+    host: "anypoint.mulesoft.com"
+    port: "443"
+    protocol: "HTTPS"
+  rt:
+    host: "idp-rt.us-east-1.anypoint.mulesoft.com"
+    port: "443"
+    protocol: "HTTPS"
+  client:
+    id: "2ae9ee9b988a43ca8c4bf550c12e5876"
+    secret: "Df84617c29E846509d2c3a714669eD38"
+  organization:
+    id: "e5c02810-ef86-427e-8e6b-f3d3abe55974"
+  action:
+    id: "e43e07b6-54d2-4be6-9114-59f0d3aa8e99"
+    version: "1.0.0"
+
+# Salesforce Configuration
+salesforce:
+  auth:
+    username: "trailsignup.328d845a7c03a3@salesforce.com"
+    password: "mule@sep2026"
+    securityToken: ""
+  api:
+    version: "v58.0"
+    responseTimeout: "120000"
+  lightning:
+    url: "https://trailsignup-328d845a7c03a3.lightning.force.com"
+
+# Slack Configuration
+slack:
+  bot:
+    token: "xoxb-9555410741334-9669854204417-8GoZ0iJhTOalYnrupGKbyD4C"
+  channel:
+    name: "patient-referral-tracker"
+
+# Logging Configuration
+logging:
+  level: "INFO"

@@ -1,0 +1,25 @@
+# Mule Runtime
+target/
+.mule/
+*.log
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Maven
+dependency-reduced-pom.xml
+
+# Credentials (keep config.yaml for reference but with placeholders)
+# Uncomment if you want to exclude credentials:
+# src/main/resources/config/config.yaml
+
+# Downloads
+downloads/
+
+# Temporary files
+*.tmp
+*.bak
+*~

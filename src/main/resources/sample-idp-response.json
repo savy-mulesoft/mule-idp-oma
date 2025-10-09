@@ -1,0 +1,83 @@
+{
+  "document_name": "OMA_Insurance_Application_Filled.pdf",
+  "application_id": "OMA-20251008-00412",
+  "submission_date": "2025-10-08",
+  "applicant": {
+    "full_name": "Dr. Jane Alexandra Doe",
+    "first_name": "Jane",
+    "last_name": "Doe",
+    "dob": "1982-03-21",
+    "oma_member_id": "A1234567",
+    "medical_license_cpso": "7654321",
+    "email": "jane.doe@mapleclinic.ca",
+    "phone": "+1-416-555-1479",
+    "home_address_street": "12 Oakwood Ave",
+    "home_address_city": "Toronto",
+    "home_address_province": "ON",
+    "home_address_postal_code": "M4C 2Y4",
+    "home_address_country": "Canada"
+  },
+  "practice": {
+    "practice_name": "Maple Cardio Clinic",
+    "practice_phone": "+1-416-555-8800",
+    "practice_address": "2200 Yonge St, Suite 1204",
+    "practice_city": "Toronto",
+    "practice_province": "ON",
+    "practice_postal_code": "M4S 2C6",
+    "employment_type": "Independent Practice (Sole Proprietor)",
+    "years_in_practice": 11
+  },
+  "coverage_selection": [
+    {
+      "coverage_type": "Disability (Own Occupation)",
+      "action": "New",
+      "requested_coverage_amount_cad": 100000,
+      "elimination_period": "90 days",
+      "benefit_period": "To age 65"
+    },
+    {
+      "coverage_type": "Professional Overhead Expense",
+      "action": "Top-up",
+      "requested_coverage_amount_cad": 25000,
+      "elimination_period": "30 days",
+      "benefit_period": "12 months"
+    },
+    {
+      "coverage_type": "Life Insurance",
+      "action": "New",
+      "requested_coverage_amount_cad": 500000,
+      "elimination_period": "N/A",
+      "benefit_period": "N/A"
+    }
+  ],
+  "practice_overhead_monthly": [
+    {
+      "expense_type": "Clinic Rent/Lease",
+      "monthly_amount_cad": 4200
+    },
+    {
+      "expense_type": "Staff Wages",
+      "monthly_amount_cad": 6800
+    },
+    {
+      "expense_type": "Utilities & Internet",
+      "monthly_amount_cad": 650
+    },
+    {
+      "expense_type": "Equipment Lease",
+      "monthly_amount_cad": 900
+    },
+    {
+      "expense_type": "Professional Services (Bookkeeping/Legal)",
+      "monthly_amount_cad": 350
+    },
+    {
+      "expense_type": "Other (Supplies, Laundry)",
+      "monthly_amount_cad": 275
+    }
+  ],
+  "declarations": {
+    "applicant_signature_name": "Jane A. Doe (typed)",
+    "signature_date": "2025-10-08"
+  }
+}

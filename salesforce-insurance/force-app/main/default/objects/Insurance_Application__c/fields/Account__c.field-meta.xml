@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Account__c</fullName>
+    <label>Practice Account</label>
+    <type>Lookup</type>
+    <required>false</required>
+    <referenceTo>Account</referenceTo>
+    <relationshipLabel>Insurance Applications</relationshipLabel>
+    <relationshipName>Insurance_Applications</relationshipName>
+    <description>Lookup to Account</description>
+    <trackTrending>false</trackTrending>
+    <trackHistory>true</trackHistory>
+</CustomField>
+

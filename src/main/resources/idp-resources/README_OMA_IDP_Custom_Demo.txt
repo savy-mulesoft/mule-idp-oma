@@ -1,0 +1,2 @@
+See CSVs for schema and mapping. Use your integration to upsert Account/Contact, then parent Insurance_Application__c via external id, then children.
+Optional: create Case and attach PDF via ContentVersion.

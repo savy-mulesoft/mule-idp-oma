@@ -1,0 +1,27 @@
+Object_API_Name,Field_API_Name,Field_Label,Field_Type,Length,Precision,Scale,Picklist_Values,Required,External_ID,Description
+Insurance_Application__c,Application_ID__c,Application ID,Text,80,0,0,,True,True,External ID from IDP JSON
+Insurance_Application__c,Submission_Date__c,Submission Date,Date,0,0,0,,True,False,
+Insurance_Application__c,Applicant__c,Applicant,Lookup(Contact),0,0,0,,True,False,Lookup to Contact
+Insurance_Application__c,Account__c,Practice Account,Lookup(Account),0,0,0,,False,False,Lookup to Account
+Insurance_Application__c,Primary_Coverage_Type__c,Primary Coverage Type,Picklist,0,0,0,Disability (Own Occupation);Professional Overhead Expense;Life Insurance,True,False,From first row of coverage_selection
+Insurance_Application__c,Primary_Coverage_Amount__c,Primary Coverage Amount (CAD),Currency,18,18,2,,False,False,
+Insurance_Application__c,Action__c,Action,Picklist,0,0,0,New;Top-up,True,False,
+Insurance_Application__c,Elimination_Period__c,Elimination Period,Text,50,0,0,,False,False,
+Insurance_Application__c,Benefit_Period__c,Benefit Period,Text,50,0,0,,False,False,
+Insurance_Application__c,OMA_Member_ID__c,OMA Member ID,Text,20,0,0,,False,False,
+Insurance_Application__c,Medical_License_CPSO__c,Medical License (CPSO),Text,20,0,0,,False,False,
+Insurance_Application__c,Employment_Type__c,Employment Type,Picklist,0,0,0,Independent Practice (Sole Proprietor);Group Practice;Hospital Employed;Academic;Resident,False,False,
+Insurance_Application__c,Years_In_Practice__c,Years In Practice,Number,3,3,0,,False,False,
+Insurance_Application__c,Signature_Date__c,Signature Date,Date,0,0,0,,False,False,
+Insurance_Application__c,Application_Status__c,Application Status,Picklist,0,0,0,New;In Review;Approved;Declined;More Info Required,True,False,Workflow status
+Coverage_Selection__c,Insurance_Application__c,Insurance Application,Master-Detail(Insurance_Application__c),0,0,0,,True,False,Parent link
+Coverage_Selection__c,Coverage_Type__c,Coverage Type,Picklist,0,0,0,Disability (Own Occupation);Professional Overhead Expense;Life Insurance,True,False,
+Coverage_Selection__c,Action__c,Action,Picklist,0,0,0,New;Top-up,True,False,
+Coverage_Selection__c,Requested_Coverage_Amount_CAD__c,Requested Coverage Amount (CAD),Currency,18,18,2,,True,False,
+Coverage_Selection__c,Elimination_Period__c,Elimination Period,Text,50,0,0,,False,False,
+Coverage_Selection__c,Benefit_Period__c,Benefit Period,Text,50,0,0,,False,False,
+Coverage_Selection__c,Row_Index__c,Row Index,Number,3,3,0,,False,False,Preserve original order
+Practice_Overhead__c,Insurance_Application__c,Insurance Application,Master-Detail(Insurance_Application__c),0,0,0,,True,False,Parent link
+Practice_Overhead__c,Expense_Type__c,Expense Type,Text,100,0,0,,True,False,
+Practice_Overhead__c,Monthly_Amount_CAD__c,Monthly Amount (CAD),Currency,18,18,2,,True,False,
+Practice_Overhead__c,Row_Index__c,Row Index,Number,3,3,0,,False,False,Preserve original order

@@ -1,0 +1,50 @@
+Salesforce_Object,Salesforce_Field,IDP_Source_Path,Notes
+Contact,FirstName,applicant.first_name,
+Contact,LastName,applicant.last_name,
+Contact,Birthdate,applicant.dob,YYYY-MM-DD
+Contact,Email,applicant.email,
+Contact,Phone,applicant.phone,
+Contact,MailingStreet,applicant.home_address_street,
+Contact,MailingCity,applicant.home_address_city,
+Contact,MailingState,applicant.home_address_province,
+Contact,MailingPostalCode,applicant.home_address_postal_code,
+Contact,MailingCountry,applicant.home_address_country,
+Account,Name,practice.practice_name,
+Account,Phone,practice.practice_phone,
+Account,BillingStreet,practice.practice_address,
+Account,BillingCity,practice.practice_city,
+Account,BillingState,practice.practice_province,
+Account,BillingPostalCode,practice.practice_postal_code,
+Account,BillingCountry,,Default Canada
+Case,Subject,coverage_selection[0].coverage_type,"e.g., 'Disability Application – Dr. Jane Doe'"
+Case,Origin,,Set 'Web'
+Case,Type,,Set 'Insurance'
+Case,Reason,,Set 'New Application' or 'Top-up'
+Case,Description,applicant + practice data,Include Application ID
+Case,Status,,Set 'New'
+Insurance_Application__c,Application_ID__c,application_id,External ID
+Insurance_Application__c,Submission_Date__c,submission_date,
+Insurance_Application__c,Applicant__c,Contact.Id,From upsert
+Insurance_Application__c,Account__c,Account.Id,From upsert
+Insurance_Application__c,Primary_Coverage_Type__c,coverage_selection[0].coverage_type,
+Insurance_Application__c,Primary_Coverage_Amount__c,coverage_selection[0].requested_coverage_amount_cad,
+Insurance_Application__c,Action__c,coverage_selection[0].action,
+Insurance_Application__c,Elimination_Period__c,coverage_selection[0].elimination_period,
+Insurance_Application__c,Benefit_Period__c,coverage_selection[0].benefit_period,
+Insurance_Application__c,OMA_Member_ID__c,applicant.oma_member_id,
+Insurance_Application__c,Medical_License_CPSO__c,applicant.medical_license_cpso,
+Insurance_Application__c,Employment_Type__c,practice.employment_type,
+Insurance_Application__c,Years_In_Practice__c,practice.years_in_practice,
+Insurance_Application__c,Signature_Date__c,declarations.signature_date,
+Insurance_Application__c,Application_Status__c,,Default 'New'
+Coverage_Selection__c,Insurance_Application__c,Insurance_Application__c.Id,Parent Id
+Coverage_Selection__c,Coverage_Type__c,coverage_selection[*].coverage_type,Loop rows
+Coverage_Selection__c,Action__c,coverage_selection[*].action,
+Coverage_Selection__c,Requested_Coverage_Amount_CAD__c,coverage_selection[*].requested_coverage_amount_cad,
+Coverage_Selection__c,Elimination_Period__c,coverage_selection[*].elimination_period,
+Coverage_Selection__c,Benefit_Period__c,coverage_selection[*].benefit_period,
+Coverage_Selection__c,Row_Index__c,coverage_selection_index,
+Practice_Overhead__c,Insurance_Application__c,Insurance_Application__c.Id,Parent Id
+Practice_Overhead__c,Expense_Type__c,practice_overhead_monthly[*].expense_type,
+Practice_Overhead__c,Monthly_Amount_CAD__c,practice_overhead_monthly[*].monthly_amount_cad,
+Practice_Overhead__c,Row_Index__c,practice_overhead_index,
