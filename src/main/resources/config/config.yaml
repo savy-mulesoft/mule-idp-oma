@@ -7,15 +7,57 @@ http:
     authorizePath: "/authorize"
     externalCallbackUrl: "http://localhost:8081/callback"
 
-# Gmail Configuration
-gmail:
-  oauth:
-    consumerKey: "789827139649-908baq83tjucemv1ekp9alctql13u73h.apps.googleusercontent.com"
-    consumerSecret: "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"
-    callbackurl: "http://localhost:8081/callback"
-    email: "demo.service.mule@gmail.com"
-  email:
-    query: "has:attachment subject:(insurance OR application OR OMA) is:unread"
+# API Endpoints
+api:
+  endpoints:
+    # Multipart file upload endpoint (for Postman/curl)
+    upload:
+      path: "/upload"
+      method: "POST"
+      contentType: "multipart/form-data"
+      description: "Upload PDF documents via multipart form data"
+      example: |
+        curl -X POST http://localhost:8081/upload \
+          -F "file=@/path/to/document.pdf"
+    
+    # Base64 JSON upload endpoint (for Salesforce Flow)
+    uploadBase64:
+      path: "/uploadBase64"
+      method: "POST"
+      contentType: "application/json"
+      description: "Upload PDF documents as base64-encoded JSON (Salesforce-compatible)"
+      requestBody:
+        fileContent: "Base64-encoded PDF content"
+        filename: "Name of the file (optional, defaults to document.pdf)"
+      example: |
+        curl -X POST http://localhost:8081/uploadBase64 \
+          -H "Content-Type: application/json" \
+          -d '{
+            "fileContent": "JVBERi0xLjQK...",
+            "filename": "insurance-application.pdf"
+          }'
+      salesforceIntegration:
+        description: "Use this endpoint from Salesforce Flow"
+        steps:
+          - "Convert ContentVersion.VersionData to base64 in Apex or use EncodingUtil.base64Encode()"
+          - "Make HTTP POST callout with JSON body"
+          - "Include fileContent (base64 string) and filename (optional)"
+    
+    # Response format (both endpoints return the same structure)
+    response:
+      success:
+        status: "success"
+        message: "Document processed successfully"
+        filename: "Name of processed file"
+        executionId: "IDP execution ID"
+        extractedData: "Structured data extracted from PDF"
+        tables: "Tables extracted from PDF"
+      error:
+        status: "error"
+        message: "Error description"
+        error: "Detailed error message"
+        errorType: "Error type identifier"
+
 
 # MuleSoft Organization and IDP Configuration
 mulesoft:
@@ -37,7 +79,7 @@ idp:
   organization:
     id: "e5c02810-ef86-427e-8e6b-f3d3abe55974"
   action:
-    id: "e43e07b6-54d2-4be6-9114-59f0d3aa8e99"
+    id: "ec1fd3fb-d7c1-4123-bd35-66107eeb2a68"
     version: "1.0.0"
 
 # Salesforce Configuration

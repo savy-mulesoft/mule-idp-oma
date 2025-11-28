@@ -1,6 +1,6 @@
 {
   "name": "mule-idp-oma",
-  "minMuleVersion": "4.8.9",
+  "minMuleVersion": "4.8.0",
   "javaSpecificationVersions": [
     "17"
   ]

@@ -1,0 +1,44 @@
+%dw 2.0
+
+type auto_e3ec474b_e45a_4b90_af29_602d26882893_Input_Payload = {
+  snippet?: String, 
+  threadId?: String, 
+  labelIds?: Array<String>, 
+  payload?: {
+    headers?: Array<{      name?: String,       value?: String,       _?: Any    }>, 
+    filename?: String, 
+    partId?: String, 
+    parts?: Array<anonymousType_4>, 
+    mimeType?: String, 
+    body?: {
+      data?: String, 
+      size?: Number, 
+      attachmentId?: String, 
+      _?: Any
+    }, 
+    _?: Any
+  }, 
+  historyId?: String, 
+  raw?: String, 
+  id?: String, 
+  sizeEstimate?: Number, 
+  internalDate?: String, 
+  _?: Any
+}
+type anonymousType_4 = {
+  headers?: Array<{    name?: String,     value?: String,     _?: Any  }>, 
+  filename?: String, 
+  partId?: String, 
+  parts?: Array<anonymousType_4>, 
+  mimeType?: String, 
+  body?: {
+    data?: String, 
+    size?: Number, 
+    attachmentId?: String, 
+    _?: Any
+  }, 
+  _?: Any
+}
+
+
+

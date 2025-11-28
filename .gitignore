@@ -23,3 +23,5 @@ downloads/
 *.tmp
 *.bak
 *~
+
+.tooling-project

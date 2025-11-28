@@ -1,0 +1,4 @@
+%dw 2.0
+
+type auto_e3ec474b_e45a_4b90_af29_602d26882893_Output_Variables_accessToken = Any
+
